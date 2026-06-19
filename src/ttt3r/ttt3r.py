@@ -1529,6 +1529,7 @@ class GS3DWarper:
         depth_threshold: float = 0.1,
         min_source_views: int = 1,
         is_first_chunk: bool = True,
+        fix_scale: bool = False,
     ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
         """
         Enhanced warp function with geometric validity mask.
@@ -1551,10 +1552,28 @@ class GS3DWarper:
             rel_cache_poses = get_relative_poses(cache_poses, torch.full((B,), T_video-1, dtype=torch.long, device=self.device).expand(B, -1))
         print(f"  Generated depth and poses for {T_video} frames")
         if not is_first_chunk:
-            rel_camera_poses = get_relative_poses(camera_poses, torch.full((B,), T_video-1, dtype=torch.long, device=self.device).expand(B, -1))
-            rel_camera_poses[:,:T_video,...] = rel_cache_poses
+            rel_camera_poses_A = get_relative_poses(camera_poses, torch.full((B,), T_video-1, dtype=torch.long, device=self.device).expand(B, -1))
+            if fix_scale:
+                # Bug 2 fix: align Scale A (global TTT3R) target poses to Scale B (chunk TTT3R) world.
+                # Overlap region (frames 0..T_video-2) exists in both scales; use it to estimate ratio.
+                trans_A = rel_camera_poses_A[:, :T_video-1, :3, 3].norm(dim=-1)
+                trans_B = rel_cache_poses[:, :T_video-1, :3, 3].norm(dim=-1)
+                scale_ratio = (trans_B / (trans_A + 1e-6)).median(dim=1).values.clamp(0.1, 10.0)
+                rel_camera_poses = rel_camera_poses_A.clone()
+                rel_camera_poses[:, :T_video] = rel_cache_poses
+                rel_camera_poses[:, T_video:, :3, 3] *= scale_ratio[:, None, None]
+            else:
+                rel_camera_poses = rel_camera_poses_A
+                rel_camera_poses[:, :T_video, ...] = rel_cache_poses
         else:
-            rel_camera_poses = camera_poses.clone()
+            if fix_scale:
+                # Bug 1 fix: use chunk TTT3R poses (Scale B, consistent with depth_maps) relative to frame 0.
+                rel_camera_poses = get_relative_poses(
+                    cache_poses,
+                    torch.zeros(B, dtype=torch.long, device=self.device).expand(B, -1)
+                )
+            else:
+                rel_camera_poses = camera_poses.clone()
         depth_maps = depth_maps.squeeze(0)
         camera_poses = rel_camera_poses.squeeze(0)
         intrinsics = intrinsics.squeeze(0)
@@ -1742,6 +1761,7 @@ def batch_warp_frames_via_3dgs(
     pose_lr: float = 1e-5,
     mask_thres: float = 0.0,
     is_first_chunk: bool = True,
+    fix_scale: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
     """
     High-level function to warp video frames using 3DGS.
@@ -1805,7 +1825,8 @@ def batch_warp_frames_via_3dgs(
         smooth_method=smooth_method,
         smooth_window=smooth_window,
         conf_threshold=conf_threshold,
-        is_first_chunk=is_first_chunk
+        is_first_chunk=is_first_chunk,
+        fix_scale=fix_scale,
     )
 
     validity_masks[validity_masks<mask_thres] = 0.

@@ -119,6 +119,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Apply the same noise level to all pixels (in-distribution for base VDM). "
              "When off, invalid/unwarped pixels get full noise (original WorldWarp behaviour).",
     )
+    p.add_argument(
+        "--fix_scale",
+        action="store_true",
+        help="Apply scale-mismatch bug fixes: (1) first-chunk uses chunk TTT3R poses instead of "
+             "global TTT3R poses, (2) non-first-chunk target poses are rescaled to match chunk "
+             "TTT3R world scale, (3) per-frame focal lengths are used instead of averaged.",
+    )
 
     # --- Evaluation ---
     p.add_argument(
@@ -459,6 +466,9 @@ def main() -> int:
         if args.uniform_noise:
             cfg_overrides.setdefault("inference_params", {})["uniform_noise"] = True
             print("--uniform_noise: applying uniform noise level to all pixels.")
+        if args.fix_scale:
+            cfg_overrides.setdefault("inference_params", {})["fix_scale"] = True
+            print("--fix_scale: applying scale-mismatch bug fixes (Bug 1, 2, 3).")
         session = VideoGenerationSession(cfg_overrides=cfg_overrides if cfg_overrides else None)
     else:
         config_negative = (
@@ -488,6 +498,7 @@ def main() -> int:
             "width": args.width,
             "model_variant": "base_wan2.1" if args.no_finetune else "worldwarp_finetuned",
             "uniform_noise": args.uniform_noise,
+            "fix_scale": args.fix_scale,
         })
 
     # --- Eval setup ---

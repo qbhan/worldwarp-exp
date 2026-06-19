@@ -1284,11 +1284,13 @@ class WanVideoGenerator:
         rel_poses = get_relative_poses(chunk_poses, torch.full((b,), 0, dtype=torch.long, device=self.device).expand(b, -1))
         if chunk_idx:
             pass
+        fix_scale = self.cfg.inference_params.get("fix_scale", False)
         warped, valid_masks, _ = batch_warp_frames_via_3dgs(
-            source_ids, target_ids, video_tensor, rel_poses, chunk_intrinsics, self.ttt3r, 
-            num_gs_iterations=self.cfg.inference_params.num_gs_iterations, 
+            source_ids, target_ids, video_tensor, rel_poses, chunk_intrinsics, self.ttt3r,
+            num_gs_iterations=self.cfg.inference_params.num_gs_iterations,
             save_ckpt=ply_path, vis_save_dir=vis_dir, visualize=False, optimize_poses=False, pose_correction_method=None, smooth_poses=False, smooth_method="savgol", smooth_window=5, conf_threshold=0.8,
-            pose_lr=self.cfg.inference_params.pose_lr, mask_thres=self.cfg.inference_params.mask_thres, is_first_chunk=is_first_chunk
+            pose_lr=self.cfg.inference_params.pose_lr, mask_thres=self.cfg.inference_params.mask_thres, is_first_chunk=is_first_chunk,
+            fix_scale=fix_scale,
         )
 
         warped, valid_masks = warped.detach(), valid_masks.detach()

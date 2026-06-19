@@ -468,9 +468,11 @@ class VideoGenerationSession:
             # Fix intrinsics principal point
             global_intrinsics[:, :, 0, -1] = self.config.inference_params.width / 2.0
             global_intrinsics[:, :, 1, -1] = self.config.inference_params.height / 2.0
-            global_intrinsics = global_intrinsics.mean(dim=1, keepdim=True).repeat(
-                1, global_poses.shape[1], 1, 1
-            )
+            if not self.config.inference_params.get("fix_scale", False):
+                # Bug 3: averaging focal lengths loses per-frame TTT3R estimates; skipped when fix_scale=True
+                global_intrinsics = global_intrinsics.mean(dim=1, keepdim=True).repeat(
+                    1, global_poses.shape[1], 1, 1
+                )
             
             # Save to cache
             save_poses_to_cache(video_path, global_poses, global_intrinsics)
