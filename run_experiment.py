@@ -126,6 +126,13 @@ def build_parser() -> argparse.ArgumentParser:
              "global TTT3R poses, (2) non-first-chunk target poses are rescaled to match chunk "
              "TTT3R world scale, (3) per-frame focal lengths are used instead of averaged.",
     )
+    p.add_argument(
+        "--use_global_depth",
+        action="store_true",
+        help="Use global TTT3R depth (Scale A, metrically consistent with global poses) instead "
+             "of per-chunk TTT3R depth. Eliminates depth-pose scale mismatch entirely by skipping "
+             "chunk TTT3R inference and using the pre-extracted global depth maps.",
+    )
 
     # --- Evaluation ---
     p.add_argument(
@@ -469,6 +476,9 @@ def main() -> int:
         if args.fix_scale:
             cfg_overrides.setdefault("inference_params", {})["fix_scale"] = True
             print("--fix_scale: applying scale-mismatch bug fixes (Bug 1, 2, 3).")
+        if args.use_global_depth:
+            cfg_overrides.setdefault("inference_params", {})["use_global_depth"] = True
+            print("--use_global_depth: using global TTT3R depth (Scale A) for all chunks.")
         session = VideoGenerationSession(cfg_overrides=cfg_overrides if cfg_overrides else None)
     else:
         config_negative = (
@@ -499,6 +509,7 @@ def main() -> int:
             "model_variant": "base_wan2.1" if args.no_finetune else "worldwarp_finetuned",
             "uniform_noise": args.uniform_noise,
             "fix_scale": args.fix_scale,
+            "use_global_depth": args.use_global_depth,
         })
 
     # --- Eval setup ---
